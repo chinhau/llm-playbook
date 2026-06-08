@@ -160,7 +160,11 @@ honesty is itself part of the trust strategy.
 - **Bloated CLAUDE.md** — see #3's litmus test.
 - **Fake precision** — the 0–100 score trap, already removed (`SCOPE.md` §4b).
 - **Status as a second source of truth** — `status` is *derived* from the
-  supersedes graph, never hand-set (`SCOPE.md` §4).
+  supersedes graph, never hand-set (`SCOPE.md` §4). **One sanctioned exception:**
+  Frontier's `stage` (`experimental/beta/ga`) *is* hand-set, because vendor
+  release stages don't form a supersedes DAG — there's nothing to derive from, so
+  it isn't a drifting second source of truth (`SCOPE.md` §4e). The test for "is
+  this a real exception?": if no graph can derive the value, hand-setting is fine.
 - **Letting ingested content act** — see #9; the distiller proposes, never acts.
 
 ---

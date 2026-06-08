@@ -138,6 +138,16 @@ sources:                   # ordered most-credible → least
 > concurrent current entries across *different* capabilities — Current State is
 > "latest per capability," not "one per tool."
 
+> **Cross-collection references (decide once, in Phase 1).** Today `supersedes`
+> is the only reference and it's `log`→`log`, so dangling-ref checking lives
+> inside `buildRollup`. The later surfaces add references that cross collections:
+> Frontier `feature.promoted_to → log` and Lab `experiment.promoted_to → log`.
+> So Phase 1 should generalize the integrity guard into a single
+> **"validate every reference into `log`, fail on dangling"** helper, plus the
+> reverse quarantine check ("no `log`/`feature` entry references an `experiment`
+> id"). Building this once prevents Frontier and Lab from each bolting on ad-hoc,
+> drifting versions later.
+
 ### Source credibility tiers (citations always sorted by tier)
 | Tier | Label | Examples |
 |---|---|---|
@@ -387,6 +397,19 @@ different axis that doesn't form a clean DAG, so folding it into the Log would
 muddy the rollup. Keep it separate; reuse only the **source-tier + dead-link
 gate** (Frontier items are official announcements → tier-1 is the norm).
 
+### Frontier vs. Log — the one-line decision rule (so they don't drift)
+A new item is a **Frontier** entry if the answer to "what *is* this?" is a
+*feature that just shipped*; it's a **Log** entry if the answer is a *technique
+that works*. Frontier = "X now exists"; Log = "here's how to leverage X." A
+single capability legitimately appears in both over its life: as a Frontier
+`beta` feature first, then — once we've figured out the leverage — as a Log entry,
+linked by `promoted_to`. **Build check (avoids duplication):** once a Frontier
+item's `promoted_to` Log entry is `current`, the Frontier item must be marked
+`ga`/archived, not left as a live duplicate of the same capability. The build
+fails on a dangling `promoted_to` (see §4 cross-collection refs) and warns on a
+Frontier item that duplicates a `current` Log `(tool, capability)` without being
+promoted.
+
 ### Feature schema
 ```yaml
 id: claude-code-subagents-beta
@@ -416,11 +439,29 @@ the **inverse of the provenance moat**: Lab entries are *speculative by design*
 and carry **no sources**. To protect the moat, they live in a clearly-labelled
 quarantine and never mix with verified content.
 
+### The provenance rule is scoped per-collection (Lab is the one exception)
+The site-wide rule "every claim links to a tier-ranked source; the build fails on
+a dead link" (§2.4, §5) applies to **`log`, `feature`, and `principle`** — the
+verified collections. **`experiment` (Lab) is the single, deliberate exception:**
+it substitutes a required `how_to_test` for sources. State this exception
+explicitly wherever the universal rule appears, so the trust promise reads as
+"every *verified* claim is sourced," not a rule the Lab silently breaks.
+
 ### Hard quarantine rule (build-enforced)
 Lab entries **must never** appear in Current State, the Log, the rollup, or any
 `reference('log')` target. One unverified hypothesis leaking into the verified
 feed would break the whole trust contract. Lab is its own collection with its own
-view; the build fails if a Lab id is referenced as a source of truth.
+view; the build fails if a Lab id is referenced as a source of truth. (Because
+`superRefine` can't see across collections, this is enforced as a build-time
+**graph check** — "no `log`/`feature` entry references an `experiment` id" — not a
+schema rule; see §4 cross-collection refs.)
+
+### Visible "unverified" label is a build invariant (not just structural)
+The quarantine above is *structural*; it does nothing for a reader who deep-links
+a Lab page directly. So the Lab view **must render a prominent "UNVERIFIED —
+hypothesis, not established practice" banner**, and that banner is a
+visual-regression / build check like any other surface (§5). A trust-moat site
+cannot let agent speculation appear unlabelled.
 
 ### The trust contract is inverted: a test replaces a citation
 A verified Log entry's contract is "here's the citation." A Lab entry's contract
@@ -493,10 +534,17 @@ bugs that destroy the provenance moat. So the GH Action build **fails** unless:
    forks (§4). A broken rollup can never deploy.
 3. **Every source URL resolves** (HTTP 200, no silent redirect to a 404/login).
    A dead or moved link is a broken citation — the moat is the link working.
+   *Applies to the verified collections (`log`, `feature`, `principle`); Lab
+   (`experiment`) carries no sources by design (§4f) and is exempt.*
 4. **Tier-ordering invariant** — each entry's `sources` are sorted tier-ascending.
 5. **Promotion rule enforced** — no Current State entry rests solely on tier-3/4
    sources (i.e. `confirmed: true` requires ≥1 tier-1/2 source).
-6. **Visual check** — Playwright screenshot of each surface (layout sanity).
+6. **Visual check** — Playwright screenshot of each surface (layout sanity),
+   **including the Lab view's "UNVERIFIED" banner** (§4f) so agent speculation
+   can never render unlabelled.
+7. **Cross-collection ref integrity** (from the surfaces that add it) — every
+   `promoted_to` resolves to a real `log` id, and no verified entry references a
+   Lab `experiment` id (§4 cross-collection refs).
 
 This is the site closing its own verification loop — Principle #2 applied to
 itself (§4d).
@@ -579,7 +627,14 @@ as a small manual site first; add automation and surfaces only once the manual
 rhythm proves the content is worth automating. Each phase is independently
 shippable.
 
-### Phase 0 — Foundation
+### Phase 0 — Foundation ✅ DONE (deployed 2026-06-08)
+> **Status:** live at https://chinhau.github.io/llm-playbook/ — public repo
+> `chinhau/llm-playbook`, auto-deploys on push to `main`. Pages was enabled via
+> API (`build_type: workflow`), so no manual UI step was needed. The CI run goes
+> green through build + integrity + dead-link + Playwright smoke. **The corpus
+> (CwC transcripts, manual, prompting notes) is `.gitignore`d — LOCAL-ONLY on this
+> machine, intentionally kept out of public history; it has no remote backup.**
+> Next: Phase 1.
 - Scaffold Astro repo; define the **Log entry** content-collection schema (§4,
   incl. `id` + `capability`) + source-tier model.
 - Make the data model **load-bearing from day one**: a build-time rollup function
@@ -594,17 +649,22 @@ shippable.
   derived rollup guarded by integrity checks** — not just a static page.
 
 ### Phase 1 — MVP  ← *the shippable product*
-- Build the **two-pane core**: Current State rollup (top) + reverse-chron Log (bottom) with tiered citations.
+- Build the **two-pane core**: Current State rollup (top) + reverse-chron Log (bottom) with tiered citations. (Principles already sits on top from Phase 0; Frontier/Lab/Voices stay out — the MVP is two-pane + Principles, *not* five surfaces.)
 - Hand-author **~10–15 seed Log entries** from existing material (manual + prompting + summaries).
+- **Decide the cross-collection reference pattern now** (§4): generalize the integrity guard into one "validate every reference into `log`, fail on dangling" helper + the reverse Lab-quarantine check. Frontier and Lab (Phase 2b) both depend on it; building it once here prevents two ad-hoc versions later.
 - Stand up the `WEEKLY.md` manual verify/publish checklist.
 - **Exit:** a real, useful, dated, source-backed site you'd share — *no automation, no social yet.* This alone embodies the differentiator and is the go/no-go gate for everything after.
 
-### Phase 2 — Provenance corpus + Voices + Frontier/Lab (manual)
+### Phase 2a — Provenance corpus + Voices (manual)
 - "From the Source" section from `summaries/` as the tier-2 corpus that Log entries cite.
-- **Voices** surface: profiles + hand-curated timelines for the seed names (incl. Boris Cherny et al.).
-- **Frontier** (§4e): `feature` collection + per-vendor views (Claude / Codex), hand-authored from vendor changelogs; reuses the dead-link gate.
-- **Lab** (§4f): `experiment` collection + quarantined view; build-enforced isolation from the Log + lifecycle `superRefine` invariants. Human-reviewed publishing.
-- **Exit:** the provenance moat is visible; Voices proves the per-person changelog pattern; Frontier/Lab bracket the Log (vendor-pushed in, speculative in) without polluting it.
+- **Voices** surface: profiles + hand-curated timelines for the seed names (incl. Boris Cherny et al.). (Voices schema already exists from Phase 0 — lowest-hanging of the new surfaces.)
+- **Exit:** the provenance moat is visible; Voices proves the per-person changelog pattern.
+
+### Phase 2b — Frontier + Lab (manual)
+- **Frontier** (§4e): `feature` collection + per-vendor views (Claude / Codex), hand-authored from vendor changelogs; reuses the dead-link gate + the one-line Frontier-vs-Log decision rule + dedup check.
+- **Lab** (§4f): `experiment` collection + quarantined view with the **visible "UNVERIFIED" banner**; build-enforced isolation from the Log + lifecycle `superRefine` invariants. Human-reviewed publishing (the unmerged branch *is* the queue — no new infra).
+- Grouped together because both rely on the cross-collection reference + quarantine machinery decided in Phase 1.
+- **Exit:** Frontier/Lab bracket the Log (vendor-pushed in, speculative in) without polluting it; the `frontier-claude.md` draft queue is corroborated and promoted.
 
 ### Phase 3 — YouTube pipeline (semi-automated)
 - YouTube monitor (per-channel RSS + yt-dlp) → distill → TLDR + usefulness score → draft queue.
