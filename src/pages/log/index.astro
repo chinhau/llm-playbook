@@ -1,0 +1,49 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import { buildRollup } from '../../lib/rollup';
+
+const log = await getCollection('log');
+const rollup = buildRollup(log);
+
+// Reverse-chronological by announced date.
+const entries = [...log].sort(
+  (a, b) => b.data.date.getTime() - a.data.date.getTime(),
+);
+
+const fmt = (d: Date) => d.toISOString().slice(0, 10);
+---
+
+<Base title="The Log">
+  <h1>The Log</h1>
+  <p>Every entry: date → capability → ranked sources. Status is derived from the
+    supersedes graph at build time.</p>
+
+  {
+    entries.map((e) => {
+      const rolled = rollup.byId.get(e.id)!;
+      return (
+        <article>
+          <h2>{e.data.title}</h2>
+          <p>
+            <small>
+              {fmt(e.data.date)} · {e.data.tool} / {e.data.capability} ·
+              <strong> {rolled.status}</strong>
+              {rolled.needs_review && ' · needs-review'}
+              {!e.data.confirmed && ' · unconfirmed'}
+            </small>
+          </p>
+          <p>{e.data.summary}</p>
+          <p><em>{e.data.how_to_leverage}</em></p>
+          <ol>
+            {e.data.sources.map((s) => (
+              <li>
+                [tier {s.tier}] <a href={s.url}>{s.title}</a>
+              </li>
+            ))}
+          </ol>
+        </article>
+      );
+    })
+  }
+</Base>

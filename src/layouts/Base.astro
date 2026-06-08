@@ -1,0 +1,41 @@
+---
+import { href } from '../lib/url';
+
+interface Props {
+  title: string;
+}
+const { title } = Astro.props;
+
+const nav = [
+  { label: 'Home', path: '/' },
+  { label: 'Principles', path: '/principles' },
+  { label: 'Log', path: '/log' },
+  { label: 'Voices', path: '/voices' },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · llm-playbook</title>
+  </head>
+  <body>
+    <header>
+      <nav>
+        {
+          nav.map((item, i) => (
+            <>
+              {i > 0 && ' · '}
+              <a href={href(item.path)}>{item.label}</a>
+            </>
+          ))
+        }
+      </nav>
+    </header>
+    <main>
+      <slot />
+    </main>
+  </body>
+</html>

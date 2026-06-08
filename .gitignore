@@ -1,0 +1,23 @@
+# build output
+dist/
+.astro/
+
+# deps
+node_modules/
+
+# playwright
+test-results/
+playwright-report/
+tests/__screenshots__/
+
+# os / editor
+.DS_Store
+*.log
+
+# local-only corpus — kept OUT of public history (copyright/personal).
+# These are distillation INPUTS, not shipped site content; the build never
+# touches them. Our own planning drafts under pipeline/drafts/ stay tracked.
+/pipeline/*
+!/pipeline/drafts/
+/src/content/manual/
+/src/content/prompting/

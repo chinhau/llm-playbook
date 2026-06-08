@@ -1,0 +1,27 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { buildRollup } from '../lib/rollup';
+import { href } from '../lib/url';
+
+const log = await getCollection('log');
+const principles = await getCollection('principles');
+const voices = await getCollection('voices');
+const rollup = buildRollup(log);
+---
+
+<Base title="Home">
+  <h1>llm-playbook</h1>
+  <p>The best way to leverage LLM capabilities right now — structured,
+    opinionated, and traceable to primary sources.</p>
+
+  <h2>Phase 0 skeleton</h2>
+  <ul>
+    <li><a href={href('/principles')}>Principles</a> — {principles.length} durable rules</li>
+    <li>
+      <a href={href('/log')}>The Log</a> — {log.length} entries
+      ({rollup.currentByToolCapability.size} current after rollup)
+    </li>
+    <li><a href={href('/voices')}>Voices</a> — {voices.length} tracked</li>
+  </ul>
+</Base>

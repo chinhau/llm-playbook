@@ -1,0 +1,21 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+
+const principles = await getCollection('principles');
+---
+
+<Base title="Principles">
+  <h1>Principles</h1>
+  <p>The durable rules-of-thumb that survive tool churn (Tier 0).</p>
+  {
+    principles.map((p) => (
+      <article>
+        <h2>{p.data.title}</h2>
+        <p><strong>{p.data.rule}</strong></p>
+        <p>{p.data.why}</p>
+        <p><small>{p.data.status} · last reviewed {p.data.last_reviewed.toISOString().slice(0, 10)}</small></p>
+      </article>
+    ))
+  }
+</Base>
